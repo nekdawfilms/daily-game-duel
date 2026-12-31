@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily game duel</title>
+<meta name="claude:search" content="A two-player scoreboard for the daily games Krillion, Noillirk, Dartwords and Headcount. Each player uploads screenshots of their results, the page reads the scores, and it keeps a head-to-head tally over a 365-day season.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;600&display=swap">
+<style>
+/* layout: tug-of-war tally, then upload, one day, season */
+:root{--bg:#f2f4f8;--card:#fff;--ink:#171b2e;--mute:#5d6480;--line:#d8dce8;--a:#d6456b;--b:#1f7fa8;--d:"Bricolage Grotesque",system-ui,sans-serif;--f:"Figtree",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141f;--card:#1b1e2d;--ink:#eef0f8;--mute:#9aa1bd;--line:#2f3449;--a:#ff7a9c;--b:#56b9e0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12141f;--card:#1b1e2d;--ink:#eef0f8;--mute:#9aa1bd;--line:#2f3449;--a:#ff7a9c;--b:#56b9e0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--f)}
+main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:var(--d);margin:0;text-wrap:balance}
+h1{font-size:1.9rem;font-weight:800}h2{font-size:1.15rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+.mute{color:var(--mute);font-size:.9rem}
+.a{color:var(--a)}.b{color:var(--b)}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+button{cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[aria-pressed="true"]{border:2px solid currentColor}
+:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+input[type=number]{width:96px}
+input[type=file]{max-width:100%;width:100%;border-style:dashed;padding:14px}
+.big{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;font-family:var(--d);font-weight:800}
+.big b{font-size:3.4rem;line-height:1;font-variant-numeric:tabular-nums;display:block}
+.big div:last-child{text-align:right}
+.rope{height:14px;border-radius:7px;background:var(--line);display:flex;overflow:hidden}
+.rope i{display:block;background:var(--a)}.rope i+i{background:var(--b)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.win{font-weight:600;font-size:1.1rem}
+.link{border:0;padding:2px 4px;min-height:0;background:none;color:var(--mute);font-size:.85rem;font-weight:400;text-decoration:underline}
+.cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(15px,1fr));gap:3px}
+.cal button{aspect-ratio:1;min-height:0;padding:0;border-radius:3px;background:var(--line);border:0}
+.cal .p1{background:var(--a)}.cal .p2{background:var(--b)}
+.cal .tie{background:linear-gradient(135deg,var(--a) 50%,var(--b) 50%)}
+.cal .half{box-shadow:inset 0 0 0 2px var(--mute)}
+.cal .sel{outline:2px solid var(--ink)}
+.item{border-top:1px solid var(--line);padding-top:12px}
+.item img{width:56px;height:56px;object-fit:cover;border-radius:6px}
+#note{border-color:var(--a)}
+dialog{border:0;border-radius:12px;padding:8px;background:var(--card);max-width:94vw}
+dialog img{max-width:100%;max-height:80vh;display:block;margin-bottom:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Daily game duel</h1><div class="mute">Krillion, Noillirk, Dartwords and Headcount</div></header>
+  <section id="note" hidden role="status"></section>
+
+  <section aria-label="Season score">
+    <div class="big"><div class="a"><span id="n1">Player 1</span><b id="w1">0</b></div><div class="b"><span id="n2">Player 2</span><b id="w2">0</b></div></div>
+    <div class="rope"><i id="r1"></i><i id="r2"></i></div>
+    <div class="mute" id="sum">Loading scores…</div>
+  </section>
+
+  <section>
+    <h2>Add your scores</h2>
+    <div class="row"><span class="mute">I am</span><button id="me1" class="a" aria-pressed="true">Player 1</button><button id="me2" class="b" aria-pressed="false">Player 2</button></div>
+    <label class="row">Played on <input type="date" id="date"></label>
+    <label id="fileWrap">Screenshots of your results (pick several at once)<input type="file" id="files" accept="image/png,image/jpeg,image/webp,image/gif" multiple></label>
+    <div id="queue"></div>
+    <div class="row"><button id="manual">Type a score instead</button><button id="save" class="go" hidden>Save scores</button></div>
+    <div class="mute" id="msg" role="status"></div>
+  </section>
+
+  <section>
+    <div class="row between"><button id="prev" aria-label="Previous day">‹</button><h2 id="dayTitle"></h2><button id="next" aria-label="Next day">›</button></div>
+    <div class="scroll"><table id="day"></table></div>
+    <div class="mute" id="dayNote"></div>
+  </section>
+
+  <section>
+    <h2>By game</h2>
+    <div class="scroll"><table id="games"></table></div>
+    <h2>365 days</h2>
+    <div class="cal" id="cal"></div>
+    <div class="mute">A square takes the colour of whoever won more games that day. Split squares are ties, outlined squares are waiting for the other player. Tap one to open it.</div>
+  </section>
+
+  <section>
+    <h2>Names and season</h2>
+    <div class="row"><input id="name1" maxlength="20" aria-label="Player 1 name" placeholder="Player 1"><input id="name2" maxlength="20" aria-label="Player 2 name" placeholder="Player 2"></div>
+    <label class="row">Day 1 is <input type="date" id="start"></label>
+    <button id="saveCfg">Save names and start date</button>
+    <div class="mute" id="cfgMsg" role="status"></div>
+    <div class="mute">Dartwords: fewer guesses wins. The other three: higher score wins. A game counts once you have both entered a score.</div>
+  </section>
+</main>
+<dialog id="box"><img id="boxImg" alt="Score screenshot"><button id="boxClose">Close</button></dialog>
+
+<script>
+(async () => {
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const GAMES = [["krillion","Krillion"],["noillirk","Noillirk"],["dartwords","Dartwords"],["headcount","Headcount"]];
+const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const shift = (s,n) => { const d = new Date(s+"T12:00"); d.setDate(d.getDate()+n); return iso(d); };
+const pretty = s => new Date(s+"T12:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"});
+const store = (k,v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k,v); } catch {} return null; };
+
+const hot = window.claude?.hot?.data || {};
+let db = null, assets = null, sample = null;
+let days = {}, cfg = { p1:"Player 1", p2:"Player 2", start:"2027-01-01" };
+let me = store("duel-me") === "p2" ? "p2" : "p1";
+let view = hot.view || iso(new Date());
+let queue = [], busy = 0;
+window.claude?.hot?.snapshot(() => ({ view }));
+
+const show = v => v.x ? "Missed" : String(v.s);
+const entry = (date,g,p) => days[date]?.[g]?.[p] || null;
+// lower is better for Dartwords; a miss loses to any solve
+const value = (g,v) => g === "dartwords" ? -(v.x ? 11 : v.s) : v.s;
+function winner(date,g){
+  const a = entry(date,g,"p1"), b = entry(date,g,"p2");
+  if (!a || !b) return null;
+  const d = value(g,a) - value(g,b);
+  return d > 0 ? "p1" : d < 0 ? "p2" : "tie";
+}
+function dayResult(date){
+  const w = GAMES.map(([g]) => winner(date,g)).filter(Boolean);
+  if (!w.length) return null;
+  const n = w.filter(x => x === "p1").length - w.filter(x => x === "p2").length;
+  return n > 0 ? "p1" : n < 0 ? "p2" : "tie";
+}
+
+function render(){
+  for (const [i,p] of [[1,"p1"],[2,"p2"]]) {
+    $("n"+i).textContent = $("me"+i).textContent = cfg[p];
+    $("me"+i).setAttribute("aria-pressed", me === p);
+    const f = $("name"+i);
+    if (document.activeElement !== f) f.value = cfg[p] === "Player "+i ? "" : cfg[p];
+  }
+  if (document.activeElement !== $("start")) $("start").value = cfg.start;
+
+  const season = Array.from({length:365}, (_,i) => shift(cfg.start,i));
+  const wins = {p1:0,p2:0,tie:0}, dw = {p1:0,p2:0,tie:0};
+  for (const date of season) {
+    for (const [g] of GAMES) { const w = winner(date,g); if (w) wins[w]++; }
+    const r = dayResult(date); if (r) dw[r]++;
+  }
+  $("w1").textContent = wins.p1; $("w2").textContent = wins.p2;
+  const t = wins.p1 + wins.p2;
+  $("r1").style.width = (t ? wins.p1/t*100 : 0)+"%"; $("r2").style.width = (t ? wins.p2/t*100 : 0)+"%";
+  const today = iso(new Date());
+  const n = Math.round((new Date(today+"T12:00") - new Date(cfg.start+"T12:00"))/864e5)+1;
+  const when = n < 1 ? "Season starts "+pretty(cfg.start) : n > 365 ? "Season finished" : "Day "+n+" of 365";
+  $("sum").textContent = `${when}. Games won above. Days won: ${cfg.p1} ${dw.p1}, ${cfg.p2} ${dw.p2}, tied ${dw.tie}.`;
+
+  $("dayTitle").textContent = pretty(view);
+  const tbl = $("day"); tbl.replaceChildren(el("tr",{}, el("th",{textContent:"Game"}), el("th",{className:"a",textContent:cfg.p1}), el("th",{className:"b",textContent:cfg.p2})));
+  for (const [g,label] of GAMES) {
+    const w = winner(view,g);
+    const tr = el("tr",{}, el("td",{textContent:label}));
+    for (const p of ["p1","p2"]) {
+      const v = entry(view,g,p), td = el("td",{className: w === p ? "win" : ""});
+      if (!v) td.textContent = "–";
+      else {
+        td.append(show(v) + (w === p ? " ★" : ""), el("br"));
+        if (v.shot) td.append(el("button",{className:"link",textContent:"Screenshot",onclick:() => { $("boxImg").src = "/_blob/"+encodeURIComponent(v.shot); $("box").showModal(); }}));
+        const rm = el("button",{className:"link",textContent:"Remove"});
+        rm.onclick = () => {
+          if (rm.textContent === "Remove") { rm.textContent = "Tap again to remove"; return; }
+          remove(view,g,p,v);
+        };
+        td.append(rm);
+      }
+      tr.append(td);
+    }
+    tbl.append(tr);
+  }
+  $("dayNote").textContent = season.includes(view) ? "" : "This date is outside the season, so it doesn't count toward the totals.";
+
+  const gt = $("games");
+  gt.replaceChildren(el("tr",{}, el("th",{textContent:"Game"}), el("th",{textContent:"Wins"}), el("th",{textContent:"Average"}), el("th",{textContent:"Best"})));
+  for (const [g,label] of GAMES) {
+    const c = {p1:0,p2:0}, sc = {p1:[],p2:[]};
+    for (const date of season) {
+      const w = winner(date,g); if (w && w !== "tie") c[w]++;
+      for (const p of ["p1","p2"]) { const v = entry(date,g,p); if (v && !v.x) sc[p].push(v.s); }
+    }
+    const pair = f => { const td = el("td"); ["p1","p2"].forEach((p,i) => { if (i) td.append(" / "); td.append(el("span",{className:i?"b":"a",textContent:f(p)})); }); return td; };
+    gt.append(el("tr",{}, el("td",{textContent:label}),
+      pair(p => c[p]),
+      pair(p => sc[p].length ? +(sc[p].reduce((x,y)=>x+y,0)/sc[p].length).toFixed(1) : "–"),
+      pair(p => sc[p].length ? (g === "dartwords" ? Math.min(...sc[p]) : Math.max(...sc[p])) : "–")));
+  }
+
+  $("cal").replaceChildren(...season.map(date => {
+    const any = GAMES.some(([g]) => entry(date,g,"p1") || entry(date,g,"p2"));
+    const r = dayResult(date);
+    const b = el("button",{className:(r || (any ? "half" : "")) + (date === view ? " sel" : ""), title:pretty(date)});
+    b.setAttribute("aria-label", pretty(date));
+    b.onclick = () => { view = date; render(); $("dayTitle").scrollIntoView({behavior:"smooth",block:"center"}); };
+    return b;
+  }));
+}
+
+/* ---- saving ---- */
+async function writeDay(date, patch){
+  const ref = db.doc("days/"+date);
+  try { await ref.update(patch); }
+  catch (e) { if (e.code !== "invalid_argument") throw e; await ref.set(patch); }
+}
+const why = e => e?.code === "invalid_argument" || e?.code === "not_granted"
+  ? "You don't have permission to add scores. The page owner needs to give you edit access."
+  : e?.code === "quota_exceeded" ? "Storage is full." : "Couldn't save. Check your connection and try again.";
+async function dropShot(id){ if (id && assets) try { await assets.delete(id); } catch {} }
+async function remove(date,g,p,v){
+  try { await writeDay(date, {[g]:{[p]:null}}); await dropShot(v.shot); }
+  catch (e) { $("msg").textContent = why(e); }
+}
+
+async function shrink(file){
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1200/Math.max(img.width,img.height));
+  const c = el("canvas",{width:Math.round(img.width*k), height:Math.round(img.height*k)});
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return new Promise((ok,no) => c.toBlob(b => b ? ok(b) : no(new Error("encode")), "image/jpeg", .8));
+}
+
+const PROMPT = `This is a screenshot of a result from one of four daily games. Reply with only JSON like {"game":"krillion","score":412,"missed":false}.
+game is "krillion", "noillirk", "dartwords", "headcount" or null if you cannot tell.
+score is the player's own final total for that round, or null if you cannot read it. Never guess.
+For krillion and noillirk report points; if only a distance in metres is shown, divide it by 10.
+For dartwords the score is the number of guesses (darts) used, 1 to 10; missed is true if the word was not found.
+For headcount report the total points, not a rank or a percentile.`;
+
+/* ---- review queue ---- */
+function addItem(blob){
+  const it = { blob };
+  const game = el("select",{ariaLabel:"Game"}, el("option",{value:"",textContent:"Which game?"}), ...GAMES.map(([v,t]) => el("option",{value:v,textContent:t})));
+  const score = el("input",{type:"number",min:0,step:"any",ariaLabel:"Score",placeholder:"Score"});
+  const miss = el("input",{type:"checkbox"});
+  const missL = el("label",{hidden:true}, miss, " Missed it");
+  const status = el("span",{className:"mute"});
+  const del = el("button",{className:"link",textContent:"Discard"});
+  const node = el("div",{className:"item row"});
+  if (blob) node.append(el("img",{src:URL.createObjectURL(blob),alt:"Your screenshot"}));
+  node.append(game, score, missL, del, status);
+  game.onchange = () => { missL.hidden = game.value !== "dartwords"; };
+  del.onclick = () => { queue = queue.filter(x => x !== it); node.remove(); $("save").hidden = !queue.length; };
+  Object.assign(it, {game,score,miss,status,node});
+  queue.push(it); $("queue").append(node); $("save").hidden = false;
+  return it;
+}
+
+async function read(it){
+  if (!sample) { it.status.textContent = "Pick the game and type the score."; return; }
+  it.status.textContent = "Reading…";
+  try {
+    const r = await sample.json(PROMPT, { images: it.blob });
+    // keep anything the player already typed while we were reading
+    if (!it.game.value && GAMES.some(([g]) => g === r?.game)) { it.game.value = r.game; it.game.onchange(); }
+    if (!it.score.value && Number.isFinite(r?.score)) it.score.value = r.score;
+    if (r?.missed === true) it.miss.checked = true;
+    it.status.textContent = it.game.value && (it.score.value || it.miss.checked) ? "Check it, then save." : "Couldn't read it all. Fill in the rest.";
+  } catch (e) {
+    if (e.code === "not_granted" || e.code === "images_unavailable") sample = null;
+    it.status.textContent = "Couldn't read it. Pick the game and type the score.";
+  }
+}
+
+$("files").onchange = async () => {
+  const files = [...$("files").files]; $("files").value = ""; $("msg").textContent = "";
+  busy++;
+  for (const f of files) {
+    try { const it = addItem(await shrink(f)); await read(it); }
+    catch { $("msg").textContent = "Couldn't open "+f.name+". Use a PNG or JPEG screenshot."; }
+  }
+  busy--;
+};
+$("manual").onclick = () => addItem(null);
+
+$("save").onclick = async () => {
+  if (!db) { $("msg").textContent = "Scores can't be saved in this view."; return; }
+  if (busy) { $("msg").textContent = "Still reading your screenshots. Try again in a moment."; return; }
+  const date = $("date").value, who = me;
+  if (!date) { $("msg").textContent = "Choose the date you played."; return; }
+  const bad = queue.find(it => {
+    const g = it.game.value, x = g === "dartwords" && it.miss.checked, s = Number(it.score.value);
+    return !g || (!x && (it.score.value === "" || s < 0 || (g === "dartwords" && !(Number.isInteger(s) && s >= 1 && s <= 10)) || (g === "krillion" && s > 700)));
+  });
+  if (bad) { $("msg").textContent = "Each entry needs a game and a valid score (Krillion 0–700, Dartwords 1–10)."; bad.score.focus(); return; }
+  $("save").disabled = true; $("msg").textContent = "Saving…";
+  let noPic = 0;
+  try {
+    for (const it of [...queue]) {
+      const g = it.game.value, x = g === "dartwords" && it.miss.checked;
+      const old = entry(date,g,who);
+      let shot = null;
+      if (it.blob && assets) try { shot = (await assets.upload(it.blob)).id; } catch { noPic++; }
+      else if (it.blob) noPic++;
+      await writeDay(date, {[g]:{[who]:{ s: x ? 0 : Number(it.score.value), x, shot }}});
+      if (old?.shot) dropShot(old.shot);
+      it.node.remove(); queue = queue.filter(q => q !== it);
+    }
+    view = date; render();
+    const off = date < cfg.start || date > shift(cfg.start,364);
+    $("msg").textContent = "Saved." + (off ? " That date is outside the season, so it doesn't count toward the totals." : "") +(noPic ? " The score is in, but the screenshot picture couldn't be stored." : "");
+  } catch (e) { $("msg").textContent = why(e); }
+  $("save").disabled = false; $("save").hidden = !queue.length;
+};
+
+for (const [id,p] of [["me1","p1"],["me2","p2"]]) $(id).onclick = () => { me = p; store("duel-me",p); render(); };
+$("prev").onclick = () => { view = shift(view,-1); render(); };
+$("next").onclick = () => { view = shift(view,1); render(); };
+$("boxClose").onclick = () => $("box").close();
+$("saveCfg").onclick = async () => {
+  if (!db) return;
+  const next = { p1:$("name1").value.trim() || "Player 1", p2:$("name2").value.trim() || "Player 2", start:$("start").value || cfg.start };
+  try { await db.doc("config/main").set(next); $("cfgMsg").textContent = "Names and start date saved."; cfg = next; render(); }
+  catch (e) { $("cfgMsg").textContent = why(e); }
+};
+
+$("date").value = iso(new Date());
+render();
+
+const note = t => { $("note").textContent = t; $("note").hidden = !t; };
+const use = n => window.claude?.use ? window.claude.use(n) : Promise.resolve(null);
+use("sample").then(s => sample = s);
+use("assets").then(a => assets = a);
+db = await use("db");
+if (!db) { note("Scores can't load here. Open this page on claude.ai while signed in."); $("sum").textContent = ""; return; }
+const timer = setTimeout(() => note("Still trying to reach the saved scores. What you see may be out of date."), 10000);
+const fail = () => { clearTimeout(timer); note("Couldn't load the scores. Reload the page to try again."); };
+db.doc("config/main").onSnapshot(s => { if (s.exists) cfg = { ...cfg, ...s.data() }; render(); }, fail);
+db.collection("days").limit(1000).onSnapshot(q => {
+  if (!q.metadata.fromCache) { clearTimeout(timer); note(""); }
+  days = Object.fromEntries(q.docs.map(d => [d.id, d.data()]));
+  render();
+}, fail);
+})();
+</script>
+</body>
+</html>
