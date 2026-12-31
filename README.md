@@ -1,5 +1,9 @@
 # Daily game duel
 
-A two-player scoreboard for Krillion, Noillirk, Dartwords and Headcount over a 365-day season. Upload screenshots of your results, check the scores, and it tallies the wins.
+A two-player scoreboard for Krillion, Noillirk, Dartwords and Headcount over a 365-day season. Anyone can view the scores; only the two players can add them. Upload screenshots of your results, Claude reads the scores, you check and save.
 
-`index.html` is written to run as a Claude artifact: saved scores, screenshot storage and screenshot reading come from claude.ai. Opened anywhere else (including GitHub Pages) it cannot load or save scores.
+- `index.html`, `config.js` - the site (GitHub Pages)
+- `supabase/` - database rules and the screenshot reader
+- `claude-artifact.html` - the earlier version that runs as a Claude artifact
+
+See [SETUP.md](SETUP.md).
